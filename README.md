@@ -38,6 +38,20 @@ python main.py --env_name walker2d-medium-expert-v2 --device 0 --ms offline --lr
 Hyperparameters for Diffusion-QL have been hard coded in `main.py` for easily reproducing our reported results. 
 Definitely, there could exist better hyperparameter settings. Feel free to have your own modifications. 
 
+## Ensemble LCB variant (Fork)
+
+This fork adds an ensemble-based conservative Q estimate to Diffusion-QL. The default configuration uses five independently initialized Q networks and computes
+
+`Q_LCB(s, a) = mean_i Q_i(s, a) - lambda_lcb * std_i Q_i(s, a)`.
+
+The same LCB estimate is used in the target backup, diffusion-policy Q guidance, and candidate-action selection. The ensemble size and uncertainty penalty can be changed from the command line:
+
+```bash
+python main.py --env_name halfcheetah-medium-v2 --algo ql --num_ensemble 5 --lambda_lcb 1.0 --device 0 --ms online
+```
+
+The run directory records both settings. The reported ensemble standard deviation is a disagreement signal; it is not automatically a calibrated statistical confidence interval.
+
 ## Citation
 
 If you find this open source release useful, please cite in your paper:
