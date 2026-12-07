@@ -58,7 +58,9 @@ def train_agent(env, state_dim, action_dim, max_action, device, output_dir, args
                       lr=args.lr,
                       lr_decay=args.lr_decay,
                       lr_maxt=args.num_epochs,
-                      grad_norm=args.gn)
+                      grad_norm=args.gn,
+                      num_ensemble=args.num_ensemble,
+                      lambda_lcb=args.lambda_lcb)
     elif args.algo == 'bc':
         from agents.bc_diffusion import Diffusion_BC as Agent
         agent = Agent(state_dim=state_dim,
@@ -96,6 +98,11 @@ def train_agent(env, state_dim, action_dim, max_action, device, output_dir, args
         logger.record_tabular('QL Loss', np.mean(loss_metric['ql_loss']))
         logger.record_tabular('Actor Loss', np.mean(loss_metric['actor_loss']))
         logger.record_tabular('Critic Loss', np.mean(loss_metric['critic_loss']))
+        if 'q_mean' in loss_metric:
+            logger.record_tabular('Ensemble Q Mean', np.mean(loss_metric['q_mean']))
+            logger.record_tabular('Ensemble Q Std', np.mean(loss_metric['q_std']))
+            logger.record_tabular('Ensemble Q LCB', np.mean(loss_metric['q_lcb']))
+            logger.record_tabular('Target Q Mean', np.mean(loss_metric['target_q']))
         logger.dump_tabular()
 
         # Evaluation
@@ -192,6 +199,10 @@ if __name__ == "__main__":
     ### RL Parameters ###
     parser.add_argument("--discount", default=0.99, type=float)
     parser.add_argument("--tau", default=0.005, type=float)
+    parser.add_argument("--num_ensemble", default=5, type=int,
+                        help="Number of independently initialized Q networks.")
+    parser.add_argument("--lambda_lcb", default=1.0, type=float,
+                        help="Uncertainty penalty in Q_LCB = mean(Q) - lambda_lcb * std(Q).")
 
     ### Diffusion Setting ###
     parser.add_argument("--T", default=5, type=int)
@@ -208,6 +219,10 @@ if __name__ == "__main__":
     # parser.add_argument("--gn", default=-1.0, type=float)
 
     args = parser.parse_args()
+    if args.algo == 'ql' and args.num_ensemble < 2:
+        parser.error('--num_ensemble must be at least 2.')
+    if args.algo == 'ql' and args.lambda_lcb < 0:
+        parser.error('--lambda_lcb must be non-negative.')
     args.device = f"cuda:{args.device}" if torch.cuda.is_available() else "cpu"
     args.output_dir = f'{args.dir}'
 
@@ -224,6 +239,8 @@ if __name__ == "__main__":
 
     # Setup Logging
     file_name = f"{args.env_name}|{args.exp}|diffusion-{args.algo}|T-{args.T}"
+    if args.algo == 'ql':
+        file_name += f'|ens-{args.num_ensemble}|lcb-{args.lambda_lcb:g}'
     if args.lr_decay: file_name += '|lr_decay'
     file_name += f'|ms-{args.ms}'
 
